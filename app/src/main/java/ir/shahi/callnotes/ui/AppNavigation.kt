@@ -7,11 +7,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import ir.shahi.callnotes.ui.callbacks.CallbacksScreen
 import ir.shahi.callnotes.ui.calls.CallsScreen
+import ir.shahi.callnotes.ui.diagnostics.DiagnosticsScreen
 import ir.shahi.callnotes.ui.note.NoteScreen
+import ir.shahi.callnotes.ui.settings.SettingsScreen
 
 object Routes {
     const val CALLS = "calls"
+    const val CALLBACKS = "callbacks"
+    const val SETTINGS = "settings"
+    const val DIAGNOSTICS = "diagnostics"
     const val NOTE = "note?callId={callId}&noteId={noteId}&phone={phone}"
 
     fun noteForCall(callId: Long) = "note?callId=$callId&noteId=-1&phone="
@@ -20,15 +26,17 @@ object Routes {
 }
 
 @Composable
-fun AppNavigation(pendingCallId: Long?, onPendingConsumed: () -> Unit) {
+fun AppNavigation(pendingRoute: String?, onPendingConsumed: () -> Unit) {
     val nav = rememberNavController()
 
-    LaunchedEffect(pendingCallId) {
-        if (pendingCallId != null) {
-            nav.navigate(Routes.noteForCall(pendingCallId)) { launchSingleTop = true }
+    LaunchedEffect(pendingRoute) {
+        if (pendingRoute != null) {
+            nav.navigate(pendingRoute) { launchSingleTop = true }
             onPendingConsumed()
         }
     }
+
+    val back: () -> Unit = { if (!nav.popBackStack()) nav.navigate(Routes.CALLS) }
 
     NavHost(navController = nav, startDestination = Routes.CALLS) {
         composable(Routes.CALLS) {
@@ -36,8 +44,15 @@ fun AppNavigation(pendingCallId: Long?, onPendingConsumed: () -> Unit) {
                 onOpenCall = { nav.navigate(Routes.noteForCall(it)) },
                 onOpenNote = { nav.navigate(Routes.editNote(it)) },
                 onManualNote = { nav.navigate(Routes.manualNote()) },
+                onOpenCallbacks = { nav.navigate(Routes.CALLBACKS) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
             )
         }
+        composable(Routes.CALLBACKS) { CallbacksScreen(onBack = back) }
+        composable(Routes.SETTINGS) {
+            SettingsScreen(onBack = back, onOpenDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) })
+        }
+        composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(onBack = back) }
         composable(
             Routes.NOTE,
             arguments = listOf(
@@ -47,7 +62,7 @@ fun AppNavigation(pendingCallId: Long?, onPendingConsumed: () -> Unit) {
             ),
         ) {
             NoteScreen(
-                onDone = { if (!nav.popBackStack()) nav.navigate(Routes.CALLS) },
+                onDone = back,
                 onEditNote = { nav.navigate(Routes.editNote(it)) },
             )
         }

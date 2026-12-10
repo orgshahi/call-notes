@@ -39,8 +39,21 @@ object CallLogMatching {
      * Picks the call log row that belongs to [ended]: the newest row whose start falls inside the
      * call's window. Returns null if the row has not been written yet.
      */
-    fun pick(rows: List<CallLogRow>, ended: EndedCall): CallLogRow? = rows
+    fun pick(rows: List<CallLogRow>, ended: EndedCall): CallLogRow? = sessionRows(rows, ended).lastOrNull()
+
+    /**
+     * Every importable row that belongs to the session [ended] (the main call plus any waiting
+     * calls that rang during it), oldest first.
+     */
+    fun sessionRows(rows: List<CallLogRow>, ended: EndedCall): List<CallLogRow> = rows
         .filter { it.date >= ended.startedAt - TOLERANCE_MILLIS && it.date <= ended.endedAt + TOLERANCE_MILLIS }
         .filter { CallDirection.fromCallLogType(it.type) != null }
-        .maxByOrNull { it.date }
+        .sortedBy { it.date }
+
+    /**
+     * True once Android has written the session's main call: a row that started when the
+     * session started. Rows of waiting calls are written earlier, so they alone are not enough.
+     */
+    fun hasMainRow(rows: List<CallLogRow>, ended: EndedCall): Boolean =
+        sessionRows(rows, ended).any { kotlin.math.abs(it.date - ended.startedAt) <= TOLERANCE_MILLIS }
 }

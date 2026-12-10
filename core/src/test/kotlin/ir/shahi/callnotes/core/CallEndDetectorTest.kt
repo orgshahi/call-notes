@@ -62,7 +62,61 @@ class CallEndDetectorTest {
     @Test
     fun `call waiting during an active call keeps the first call and ends once`() {
         val ended = run(OFFHOOK to 1000, RINGING to 20000, OFFHOOK to 25000, IDLE to 90000)
-        assertEquals(listOf(EndedCall(1000, 90000, CallDirection.OUTGOING)), ended)
+        assertEquals(listOf(EndedCall(1000, 90000, CallDirection.OUTGOING, waitingRingTimes = listOf(20000))), ended)
+    }
+
+    /** Feeds (state, time) pairs and returns every line event. */
+    private fun events(vararg input: Pair<LineState, Long>): List<LineEvent> {
+        var s = DetectorState()
+        val out = mutableListOf<LineEvent>()
+        for ((state, t) in input) {
+            val (next, _, ev) = CallEndDetector.onState(s, state, t)
+            s = next
+            out += ev
+        }
+        return out
+    }
+
+    @Test
+    fun `waiting call that stops ringing during the call`() {
+        val ev = events(RINGING to 1000, OFFHOOK to 2000, RINGING to 30000, RINGING to 30001, OFFHOOK to 45000, IDLE to 90000)
+        assertEquals(listOf(LineEvent.WaitingStarted(30000), LineEvent.WaitingStopped(45000)), ev)
+    }
+
+    @Test
+    fun `waiting call still ringing when the session ends`() {
+        val ev = events(OFFHOOK to 1000, RINGING to 30000, IDLE to 50000)
+        assertEquals(listOf(LineEvent.WaitingStarted(30000), LineEvent.WaitingStopped(50000)), ev)
+        val ended = run(OFFHOOK to 1000, RINGING to 30000, IDLE to 50000)
+        assertEquals(listOf(30000L), ended.single().waitingRingTimes)
+        assertEquals(CallDirection.OUTGOING, ended.single().guess)
+    }
+
+    @Test
+    fun `two waiting calls in one session are both recorded`() {
+        val ended = run(
+            OFFHOOK to 1000,
+            RINGING to 10000, OFFHOOK to 20000,
+            RINGING to 40000, OFFHOOK to 50000,
+            IDLE to 60000,
+        )
+        assertEquals(listOf(10000L, 40000L), ended.single().waitingRingTimes)
+    }
+
+    @Test
+    fun `ordinary incoming answer is not a waiting call`() {
+        assertTrue(events(RINGING to 1000, OFFHOOK to 2000, IDLE to 9000).isEmpty())
+    }
+
+    @Test
+    fun `next session starts without old waiting rings`() {
+        val ended = run(
+            OFFHOOK to 1000, RINGING to 5000, OFFHOOK to 8000, IDLE to 20000,
+            RINGING to 30000, IDLE to 35000,
+        )
+        assertEquals(2, ended.size)
+        assertTrue(ended[1].waitingRingTimes.isEmpty())
+        assertEquals(CallDirection.MISSED, ended[1].guess)
     }
 
     @Test
@@ -110,6 +164,17 @@ class CallEndDetectorTest {
             CallLogRow(2, "0935", 1, date = 101_500, durationSeconds = 55),    // this call
         )
         assertEquals(2L, CallLogMatching.pick(rows, ended)?.id)
+    }
+
+    @Test
+    fun `session rows include the waiting call written before the main call`() {
+        val session = EndedCall(startedAt = 100_000, endedAt = 200_000, guess = CallDirection.OUTGOING, waitingRingTimes = listOf(130_000))
+        val waitingOnly = listOf(CallLogRow(10, "0935", 3, date = 130_000, durationSeconds = 0))
+        assertEquals(1, CallLogMatching.sessionRows(waitingOnly, session).size)
+        assertFalse("main call row not written yet", CallLogMatching.hasMainRow(waitingOnly, session))
+        val both = waitingOnly + CallLogRow(11, "0912", 2, date = 100_400, durationSeconds = 95)
+        assertTrue(CallLogMatching.hasMainRow(both, session))
+        assertEquals(listOf(11L, 10L), CallLogMatching.sessionRows(both, session).map { it.id })
     }
 
     @Test

@@ -19,7 +19,11 @@ import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallMissed
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.automirrored.filled.PhoneCallback
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +52,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.shahi.callnotes.core.CallDirection
+import ir.shahi.callnotes.core.PersianDigits
 import ir.shahi.callnotes.data.CallRow
 import ir.shahi.callnotes.data.NoteRow
 import ir.shahi.callnotes.phone.BatteryIntents
@@ -64,6 +69,8 @@ fun CallsScreen(
     onOpenCall: (Long) -> Unit,
     onOpenNote: (Long) -> Unit,
     onManualNote: () -> Unit,
+    onOpenCallbacks: () -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: CallsViewModel = viewModel(factory = CallsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -79,7 +86,16 @@ fun CallsScreen(
     val batteryOk = remember(resumeTick) { BatteryIntents.isIgnoringOptimizations(context) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("تماس‌ها") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("تماس‌ها") },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "تنظیمات")
+                    }
+                },
+            )
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onManualNote,
@@ -97,6 +113,10 @@ fun CallsScreen(
                 item(key = "perm") { CallCapturePermissionCard(onChanged = { resumeTick++; viewModel.sync() }) }
             } else if (!batteryOk && !state.settings.batteryHintDismissed) {
                 item(key = "battery") { BatteryOptimizationCard(onDismiss = viewModel::dismissBatteryHint) }
+            }
+
+            if (state.openCallbacks > 0) {
+                item(key = "callbacks") { CallbacksCard(state.openCallbacks, onOpenCallbacks) }
             }
 
             item(key = "filters") {
@@ -235,6 +255,29 @@ private fun ManualNoteCard(row: NoteRow, onClick: () -> Unit) {
                 }
             }
             Box { Text(Formats.time(row.createdAt), style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun CallbacksCard(count: Int, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.PhoneCallback, contentDescription = null)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                "باید زنگ بزنم (${PersianDigits.toPersian(count)})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
     }
 }

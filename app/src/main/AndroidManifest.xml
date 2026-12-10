@@ -61,5 +61,9 @@
         <receiver
             android:name=".telephony.NotificationActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".telephony.CallbackActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

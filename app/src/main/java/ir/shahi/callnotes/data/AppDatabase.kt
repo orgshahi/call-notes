@@ -1,6 +1,7 @@
 package ir.shahi.callnotes.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -10,14 +11,23 @@ import androidx.room.RoomDatabase
  * (never a destructive fallback) so updating the app keeps the user's data.
  */
 @Database(
-    entities = [PersonEntity::class, CallEntity::class, NoteEntity::class],
-    version = 1,
+    entities = [
+        PersonEntity::class, CallEntity::class, NoteEntity::class,
+        CallbackEntity::class, DiagnosticEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
+    autoMigrations = [
+        // v2: «باید زنگ بزنم» list and troubleshooting log (new tables only).
+        AutoMigration(from = 1, to = 2),
+    ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun persons(): PersonDao
     abstract fun calls(): CallDao
     abstract fun notes(): NoteDao
+    abstract fun callbacks(): CallbackDao
+    abstract fun diagnostics(): DiagnosticDao
 
     companion object {
         fun create(context: Context): AppDatabase =

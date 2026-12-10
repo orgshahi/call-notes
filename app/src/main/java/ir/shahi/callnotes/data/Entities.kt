@@ -4,6 +4,8 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import ir.shahi.callnotes.core.CallDirection
+import ir.shahi.callnotes.core.CallbackKind
+import ir.shahi.callnotes.core.CloseReason
 import ir.shahi.callnotes.core.PhoneNumbers
 
 /** One phone number and what the user knows about it. */
@@ -79,3 +81,39 @@ object Tags {
 
     fun clean(tag: String): String = tag.replace("|", " ").trim()
 }
+
+/**
+ * One number on the «باید زنگ بزنم» list. A number has at most one OPEN item; repeated
+ * unanswered calls increase [missedCount] instead of adding rows.
+ */
+@Entity(
+    tableName = "callbacks",
+    indices = [Index("phone"), Index("status")],
+)
+data class CallbackEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val phone: String,
+    val missedCount: Int,
+    val firstMissedAt: Long,
+    val lastMissedAt: Long,
+    /** Kind of the latest unanswered call. */
+    val kind: CallbackKind,
+    /** The latest unanswered call, in the calls table. */
+    val lastCallId: Long?,
+    val status: CallbackStatus = CallbackStatus.OPEN,
+    val closedAt: Long? = null,
+    val closeReason: CloseReason? = null,
+    /** «یک ساعت دیگر»: the notification comes back at this time. */
+    val snoozedUntil: Long? = null,
+)
+
+enum class CallbackStatus { OPEN, DONE }
+
+/** One line of the troubleshooting log («عیب‌یابی»). Only the newest few hundred are kept. */
+@Entity(tableName = "diagnostics", indices = [Index("time")])
+data class DiagnosticEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val time: Long,
+    val kind: String,
+    val message: String,
+)

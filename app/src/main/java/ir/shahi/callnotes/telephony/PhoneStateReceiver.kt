@@ -4,36 +4,69 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.telephony.TelephonyManager
+import ir.shahi.callnotes.appContainer
 import ir.shahi.callnotes.core.CallDirection
 import ir.shahi.callnotes.core.CallEndDetector
 import ir.shahi.callnotes.core.DetectorState
+import ir.shahi.callnotes.core.LineEvent
 import ir.shahi.callnotes.core.LineState
+import ir.shahi.callnotes.core.PhoneNumbers
+import ir.shahi.callnotes.data.Diagnostics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Receives every phone line state change. When a call ends (IDLE after RINGING / OFFHOOK) it
- * reads the call log and shows the "write a note" notification.
+ * Receives every phone line state change. Records call waiting, and when a call session ends
+ * (IDLE after RINGING / OFFHOOK) reads the call log and shows the notifications.
  */
 class PhoneStateReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
         val state = LineState.fromExtra(intent.getStringExtra(TelephonyManager.EXTRA_STATE)) ?: return
+        val now = System.currentTimeMillis()
+        @Suppress("DEPRECATION") // still delivered to apps holding READ_CALL_LOG
+        val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
 
-        val ended = synchronized(LOCK) {
+        val (before, result) = synchronized(LOCK) {
             val store = DetectorStore(context)
-            val (next, ended) = CallEndDetector.onState(store.load(), state, System.currentTimeMillis())
-            store.save(next)
-            ended
-        } ?: return
+            val before = store.load()
+            val result = CallEndDetector.onState(before, state, now)
+            store.save(result.state)
+            before to result
+        }
+        val changed = before.last != state
 
         val pending = goAsync()
         scope.launch {
             try {
-                CallEndHandler(context.applicationContext).handle(ended)
+                val diag = context.appContainer.diagnostics
+                val who = number?.let { " · " + PhoneNumbers.display(PhoneNumbers.normalize(it)) }.orEmpty()
+                if (changed) {
+                    diag.log(Diagnostics.LINE, "${before.last.name} ← ${state.name}$who", now)
+                } else if (who.isNotEmpty() && state == LineState.RINGING) {
+                    diag.log(Diagnostics.LINE, "شمارهٔ زنگ$who", now)
+                }
+                for (event in result.events) {
+                    when (event) {
+                        is LineEvent.WaitingStarted ->
+                            diag.log(Diagnostics.WAITING_RING, "پشت‌خطی در حین مکالمه زنگ خورد$who", event.at)
+                        is LineEvent.WaitingStopped ->
+                            diag.log(Diagnostics.WAITING_STOP, "زنگ پشت‌خطی تمام شد (جواب، رد یا قطع)", event.at)
+                    }
+                }
+                result.ended?.let { ended ->
+                    val waiting = if (ended.waitingRingTimes.isEmpty()) "" else
+                        " · ${ended.waitingRingTimes.size} پشت‌خطی"
+                    diag.log(
+                        Diagnostics.CALL_END,
+                        "پایان تماس (${ended.guess.persianLabel()}، ${(ended.endedAt - ended.startedAt) / 1000} ثانیه)$waiting",
+                        now,
+                    )
+                    CallEndHandler(context.applicationContext).handle(ended)
+                }
             } finally {
                 pending.finish()
             }
@@ -55,6 +88,9 @@ class DetectorStore(context: Context) {
         callStartedAt = prefs.getLong("started", -1L).takeIf { it >= 0 },
         wentOffhook = prefs.getBoolean("offhook", false),
         startedRinging = prefs.getBoolean("ringing", false),
+        waitingRinging = prefs.getBoolean("waiting", false),
+        waitingRingTimes = prefs.getString("waiting_times", "").orEmpty()
+            .split(',').mapNotNull { it.toLongOrNull() },
     )
 
     fun save(s: DetectorState) {
@@ -63,7 +99,9 @@ class DetectorStore(context: Context) {
             .putLong("started", s.callStartedAt ?: -1L)
             .putBoolean("offhook", s.wentOffhook)
             .putBoolean("ringing", s.startedRinging)
-            .commit()
+            .putBoolean("waiting", s.waitingRinging)
+            .putString("waiting_times", s.waitingRingTimes.joinToString(","))
+            .commit() // synchronous on purpose: the next broadcast must see this state
     }
 }
 

@@ -41,6 +41,8 @@ data class CallsUiState(
     val onlyWithoutNotes: Boolean = false,
     val settings: AppSettings = AppSettings(),
     val loaded: Boolean = false,
+    /** Open items on the «باید زنگ بزنم» list. */
+    val openCallbacks: Int = 0,
 )
 
 class CallsViewModel(
@@ -55,7 +57,8 @@ class CallsViewModel(
         repository.notes.manualNotes(LIMIT),
         onlyWithoutNotes,
         settingsRepository.settings,
-    ) { calls, manual, withoutNotes, settings ->
+        repository.callbacks.observeOpenCount(),
+    ) { calls, manual, withoutNotes, settings, openCallbacks ->
         val items: List<TimelineItem> = if (withoutNotes) {
             calls.filter { it.noteCount == 0 }.map { TimelineItem.Call(it) }
         } else {
@@ -64,7 +67,7 @@ class CallsViewModel(
         }
         val groups = items.groupBy { Formats.epochDayOf(it.time) }
             .map { (day, list) -> DayGroup(day, list) }
-        CallsUiState(groups, withoutNotes, settings, loaded = true)
+        CallsUiState(groups, withoutNotes, settings, loaded = true, openCallbacks = openCallbacks)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallsUiState())
 
     fun setOnlyWithoutNotes(value: Boolean) {

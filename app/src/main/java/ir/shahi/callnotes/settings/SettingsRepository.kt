@@ -6,9 +6,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import ir.shahi.callnotes.core.CallbackRules
 import ir.shahi.callnotes.core.NotifyRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -36,6 +38,14 @@ data class AppSettings(
     val taskManagerUrl: String = "",
     val followUpTemplate: String = DEFAULT_TEMPLATE,
     val batteryHintDismissed: Boolean = false,
+    /** «باید زنگ بزنم»: unanswered calls go on the list. */
+    val callbackMissed: Boolean = true,
+    /** «باید زنگ بزنم»: unanswered waiting calls (during another call) go on the list. */
+    val callbackWaiting: Boolean = true,
+    val callbackSummaryHour: Int = 18,
+    val callbackSummaryMinute: Int = 0,
+    /** Unanswered calls before this time (epoch millis) are history; 0 = not set yet. */
+    val callbackSinceMillis: Long = 0,
 ) {
     val notifyRules: NotifyRules
         get() = NotifyRules(
@@ -46,6 +56,13 @@ data class AppSettings(
             ignoredNumbers = ignoredNumbers,
             unknownOnly = unknownOnly,
         )
+
+    fun callbackRules(sinceMillis: Long): CallbackRules = CallbackRules(
+        missedEnabled = callbackMissed,
+        waitingEnabled = callbackWaiting,
+        ignoredNumbers = ignoredNumbers,
+        sinceMillis = sinceMillis,
+    )
 
     companion object {
         val DEFAULT_TAGS = listOf("فروش", "پشتیبانی", "شخصی", "پیگیری")
@@ -73,6 +90,11 @@ class SettingsRepository(private val context: Context) {
         val taskManagerUrl = stringPreferencesKey("task_manager_url")
         val template = stringPreferencesKey("follow_up_template")
         val batteryHintDismissed = booleanPreferencesKey("battery_hint_dismissed")
+        val callbackMissed = booleanPreferencesKey("callback_missed")
+        val callbackWaiting = booleanPreferencesKey("callback_waiting")
+        val callbackHour = intPreferencesKey("callback_summary_hour")
+        val callbackMinute = intPreferencesKey("callback_summary_minute")
+        val callbackSince = longPreferencesKey("callback_since")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -94,6 +116,11 @@ class SettingsRepository(private val context: Context) {
             taskManagerUrl = p[K.taskManagerUrl] ?: d.taskManagerUrl,
             followUpTemplate = p[K.template] ?: d.followUpTemplate,
             batteryHintDismissed = p[K.batteryHintDismissed] ?: d.batteryHintDismissed,
+            callbackMissed = p[K.callbackMissed] ?: d.callbackMissed,
+            callbackWaiting = p[K.callbackWaiting] ?: d.callbackWaiting,
+            callbackSummaryHour = p[K.callbackHour] ?: d.callbackSummaryHour,
+            callbackSummaryMinute = p[K.callbackMinute] ?: d.callbackSummaryMinute,
+            callbackSinceMillis = p[K.callbackSince] ?: d.callbackSinceMillis,
         )
     }
 
@@ -101,5 +128,38 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setBatteryHintDismissed(dismissed: Boolean) {
         context.dataStore.edit { it[K.batteryHintDismissed] = dismissed }
+    }
+
+    suspend fun setNotifyIncoming(v: Boolean) = context.dataStore.edit { it[K.notifyIncoming] = v }
+    suspend fun setNotifyOutgoing(v: Boolean) = context.dataStore.edit { it[K.notifyOutgoing] = v }
+    suspend fun setNotifyMissed(v: Boolean) = context.dataStore.edit { it[K.notifyMissed] = v }
+    suspend fun setMinDuration(seconds: Int) =
+        context.dataStore.edit { it[K.minDuration] = seconds.coerceIn(0, 120) }
+    suspend fun setUnknownOnly(v: Boolean) = context.dataStore.edit { it[K.unknownOnly] = v }
+    suspend fun setCallbackMissed(v: Boolean) = context.dataStore.edit { it[K.callbackMissed] = v }
+    suspend fun setCallbackWaiting(v: Boolean) = context.dataStore.edit { it[K.callbackWaiting] = v }
+
+    suspend fun setCallbackSummaryTime(hour: Int, minute: Int) = context.dataStore.edit {
+        it[K.callbackHour] = hour.coerceIn(0, 23)
+        it[K.callbackMinute] = minute.coerceIn(0, 59)
+    }
+
+    suspend fun addIgnoredNumber(normalized: String) = context.dataStore.edit {
+        if (normalized.isNotEmpty()) it[K.ignored] = (it[K.ignored] ?: emptySet()) + normalized
+    }
+
+    suspend fun removeIgnoredNumber(normalized: String) = context.dataStore.edit {
+        it[K.ignored] = (it[K.ignored] ?: emptySet()) - normalized
+    }
+
+    /**
+     * Start of the call-back list's history: set on first use to 24 hours earlier, so installing
+     * or updating the app does not fill the list with old missed calls.
+     */
+    suspend fun callbackSince(now: Long): Long {
+        current().callbackSinceMillis.takeIf { it > 0 }?.let { return it }
+        val since = now - 24L * 60 * 60 * 1000
+        context.dataStore.edit { if ((it[K.callbackSince] ?: 0L) == 0L) it[K.callbackSince] = since }
+        return current().callbackSinceMillis
     }
 }

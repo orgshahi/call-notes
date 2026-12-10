@@ -1,6 +1,7 @@
 package ir.shahi.callnotes.telephony
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -11,51 +12,78 @@ import ir.shahi.callnotes.appContainer
 import ir.shahi.callnotes.core.CallDirection
 import ir.shahi.callnotes.core.EndedCall
 import ir.shahi.callnotes.core.NotificationPolicy
+import ir.shahi.callnotes.core.PhoneNumbers
 import ir.shahi.callnotes.data.CallEntity
+import ir.shahi.callnotes.data.Diagnostics
 import ir.shahi.callnotes.phone.Permissions
 import kotlinx.coroutines.delay
 import java.util.concurrent.TimeUnit
 
 /**
- * After a call ends: waits for Android to write the call log row, imports it, applies the
- * notification settings and shows the notification.
+ * After a call session ends: waits for Android to write the call log, imports it (which also
+ * updates the «باید زنگ بزنم» list), and shows the notifications:
+ * - answered / outgoing calls: «یادداشت بگذارید», per the notification settings;
+ * - unanswered calls and unanswered waiting calls on the list: «باید زنگ بزنم».
  */
 class CallEndHandler(private val context: Context) {
 
     private val container = context.appContainer
 
-    /** Called from the receiver (a few seconds of budget). Falls back to WorkManager if the row is late. */
+    /** Called from the receiver (a few seconds of budget). Falls back to WorkManager if the log is late. */
     suspend fun handle(ended: EndedCall) {
-        if (!Permissions.canReadCallLog(context)) return
+        if (!Permissions.canReadCallLog(context)) {
+            container.diagnostics.log(Diagnostics.ERROR, "اجازهٔ خواندن گزارش تماس داده نشده")
+            return
+        }
         for (wait in RECEIVER_WAITS) {
             delay(wait)
-            val call = container.repository.findEndedCall(ended)
-            if (call != null) {
-                notifyIfWanted(call)
+            val session = container.repository.findSession(ended)
+            if (session != null) {
+                process(session)
                 return
             }
         }
+        container.diagnostics.log(Diagnostics.CALL_END, "ردیف گزارش تماس هنوز نوشته نشده؛ دوباره تلاش می‌شود")
         CallEndWorker.enqueue(context, ended)
     }
 
-    /** Used by the worker: one more attempt. Returns true when the call was found. */
+    /** Used by the worker: one more attempt. Returns true when the session was found. */
     suspend fun tryOnce(ended: EndedCall): Boolean {
-        val call = container.repository.findEndedCall(ended) ?: return false
-        notifyIfWanted(call)
+        val session = container.repository.findSession(ended) ?: return false
+        process(session)
         return true
     }
 
-    private suspend fun notifyIfWanted(call: CallEntity) {
-        val person = container.repository.persons.get(call.phone)
-        val rules = container.settings.current().notifyRules
-        val wanted = NotificationPolicy.shouldNotify(
-            direction = call.direction,
-            durationSeconds = call.durationSeconds,
-            normalizedNumber = call.phone,
-            isInContacts = person?.isInContacts == true,
-            rules = rules,
-        )
-        if (wanted) container.notifier.showAfterCall(call, person)
+    private suspend fun process(session: List<CallEntity>) {
+        val settings = container.settings.current()
+        for (call in session) {
+            val who = PhoneNumbers.display(call.phone)
+            if (call.direction == CallDirection.MISSED) {
+                val item = container.repository.callbacks.openForCall(call.id)
+                    ?.let { container.repository.callbacks.row(it.id) }
+                if (item != null) {
+                    container.callbackNotifier.show(item)
+                    container.diagnostics.log(Diagnostics.NOTIFY, "اعلان باید زنگ بزنم: $who")
+                }
+            }
+            val person = container.repository.persons.get(call.phone)
+            val wanted = NotificationPolicy.shouldNotify(
+                direction = call.direction,
+                durationSeconds = call.durationSeconds,
+                normalizedNumber = call.phone,
+                isInContacts = person?.isInContacts == true,
+                rules = settings.notifyRules,
+            )
+            if (wanted) {
+                container.notifier.showAfterCall(call, person)
+                container.diagnostics.log(Diagnostics.NOTIFY, "اعلان یادداشت: $who (${call.direction.persianLabel()})")
+            } else if (call.direction != CallDirection.MISSED) {
+                container.diagnostics.log(
+                    Diagnostics.NOTIFY,
+                    "بدون اعلان یادداشت: $who (${call.durationSeconds} ثانیه؛ طبق تنظیمات)",
+                )
+            }
+        }
     }
 
     companion object {
@@ -90,7 +118,7 @@ class CallEndWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         fun enqueue(context: Context, ended: EndedCall) {
             val request = OneTimeWorkRequestBuilder<CallEndWorker>()
                 .setInitialDelay(5, TimeUnit.SECONDS)
-                .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
                 .setInputData(
                     workDataOf(
                         KEY_START to ended.startedAt,
