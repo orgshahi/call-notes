@@ -10,18 +10,17 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import ir.shahi.callnotes.appContainer
 import ir.shahi.callnotes.core.CallDirection
+import ir.shahi.callnotes.core.CatchUpSource
 import ir.shahi.callnotes.core.EndedCall
-import ir.shahi.callnotes.core.NotificationPolicy
-import ir.shahi.callnotes.core.PhoneNumbers
-import ir.shahi.callnotes.data.CallEntity
 import ir.shahi.callnotes.data.Diagnostics
 import ir.shahi.callnotes.phone.Permissions
 import kotlinx.coroutines.delay
 import java.util.concurrent.TimeUnit
 
 /**
- * After a call session ends: waits for Android to write the call log, imports it (which also
- * updates the «باید زنگ بزنم» list), and shows the notifications:
+ * After a call session ends: waits until Android has written the call's row, then runs the
+ * safety net, which imports every new call log row (the session's main call, its waiting calls,
+ * and any earlier call that was missed) and shows each pending notification exactly once:
  * - answered / outgoing calls: «یادداشت بگذارید», per the notification settings;
  * - unanswered calls and unanswered waiting calls on the list: «باید زنگ بزنم».
  */
@@ -37,9 +36,8 @@ class CallEndHandler(private val context: Context) {
         }
         for (wait in RECEIVER_WAITS) {
             delay(wait)
-            val session = container.repository.findSession(ended)
-            if (session != null) {
-                process(session)
+            if (container.repository.sessionWritten(ended)) {
+                container.catchUp.run(CatchUpSource.AFTER_CALL)
                 return
             }
         }
@@ -47,43 +45,14 @@ class CallEndHandler(private val context: Context) {
         CallEndWorker.enqueue(context, ended)
     }
 
-    /** Used by the worker: one more attempt. Returns true when the session was found. */
-    suspend fun tryOnce(ended: EndedCall): Boolean {
-        val session = container.repository.findSession(ended) ?: return false
-        process(session)
-        return true
-    }
-
-    private suspend fun process(session: List<CallEntity>) {
-        val settings = container.settings.current()
-        for (call in session) {
-            val who = PhoneNumbers.display(call.phone)
-            if (call.direction == CallDirection.MISSED) {
-                val item = container.repository.callbacks.openForCall(call.id)
-                    ?.let { container.repository.callbacks.row(it.id) }
-                if (item != null) {
-                    container.callbackNotifier.show(item)
-                    container.diagnostics.log(Diagnostics.NOTIFY, "اعلان باید زنگ بزنم: $who")
-                }
-            }
-            val person = container.repository.persons.get(call.phone)
-            val wanted = NotificationPolicy.shouldNotify(
-                direction = call.direction,
-                durationSeconds = call.durationSeconds,
-                normalizedNumber = call.phone,
-                isInContacts = person?.isInContacts == true,
-                rules = settings.notifyRules,
-            )
-            if (wanted) {
-                container.notifier.showAfterCall(call, person)
-                container.diagnostics.log(Diagnostics.NOTIFY, "اعلان یادداشت: $who (${call.direction.persianLabel()})")
-            } else if (call.direction != CallDirection.MISSED) {
-                container.diagnostics.log(
-                    Diagnostics.NOTIFY,
-                    "بدون اعلان یادداشت: $who (${call.durationSeconds} ثانیه؛ طبق تنظیمات)",
-                )
-            }
-        }
+    /**
+     * Used by the worker: one more attempt. Returns true when the session was found. On the
+     * [last] attempt the safety net runs anyway, so whatever was written is not left waiting.
+     */
+    suspend fun tryOnce(ended: EndedCall, last: Boolean): Boolean {
+        val found = container.repository.sessionWritten(ended)
+        if (found || last) container.catchUp.run(CatchUpSource.AFTER_CALL)
+        return found
     }
 
     companion object {
@@ -102,18 +71,16 @@ class CallEndWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             guess = runCatching { CallDirection.valueOf(inputData.getString(KEY_GUESS) ?: "") }
                 .getOrDefault(CallDirection.INCOMING),
         )
-        val found = CallEndHandler(applicationContext).tryOnce(ended)
-        return when {
-            found -> Result.success()
-            runAttemptCount < 3 -> Result.retry()
-            else -> Result.success()
-        }
+        val last = runAttemptCount >= MAX_RETRIES
+        val found = CallEndHandler(applicationContext).tryOnce(ended, last)
+        return if (found || last) Result.success() else Result.retry()
     }
 
     companion object {
         private const val KEY_START = "start"
         private const val KEY_END = "end"
         private const val KEY_GUESS = "guess"
+        private const val MAX_RETRIES = 3
 
         fun enqueue(context: Context, ended: EndedCall) {
             val request = OneTimeWorkRequestBuilder<CallEndWorker>()

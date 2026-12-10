@@ -19,6 +19,7 @@ import ir.shahi.callnotes.MainActivity
 import ir.shahi.callnotes.R
 import ir.shahi.callnotes.appContainer
 import ir.shahi.callnotes.core.CallbackKind
+import ir.shahi.callnotes.core.CatchUpSource
 import ir.shahi.callnotes.core.DailyTime
 import ir.shahi.callnotes.core.PersianDigits
 import ir.shahi.callnotes.core.PhoneNumbers
@@ -207,7 +208,7 @@ class CallbackSnoozeWorker(context: Context, params: WorkerParameters) : Corouti
 class CallbackSummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = applicationContext.appContainer
-        runCatching { container.repository.sync() }
+        runCatching { container.catchUp.run(CatchUpSource.SUMMARY) }
         val open = container.repository.callbacks.open()
         if (open.isNotEmpty()) {
             container.callbackNotifier.showSummary(open)

@@ -51,7 +51,10 @@ class CallRepository(
      */
     suspend fun sync(): SyncResult = withContext(Dispatchers.IO) {
         val result = syncLock.withLock {
-            val after = db.calls().maxCallLogId() ?: 0L
+            val newest = db.calls().maxCallLogId()
+            val after = newest ?: 0L
+            // The very first import brings in the whole call history: none of it is notified.
+            val firstImport = newest == null
             val rows = callLog.rowsAfter(after)
             val now = System.currentTimeMillis()
             val current = settings.current()
@@ -71,6 +74,7 @@ class CallRepository(
                         startTime = row.date,
                         durationSeconds = row.durationSeconds,
                         callLogId = row.id,
+                        notified = firstImport,
                     )
                     val id = db.calls().insertIgnore(call)
                     if (id != -1L) {
@@ -185,17 +189,14 @@ class CallRepository(
     }
 
     /**
-     * After a call session ends: imports the call log and returns the session's stored calls
-     * (the main call and any waiting calls), oldest first. Returns null while Android has not yet
-     * written the main call's row.
+     * After a call session ends: whether Android has written the main call's row yet. Until then
+     * the session is incomplete and its notifications wait.
      */
-    suspend fun findSession(ended: EndedCall): List<CallEntity>? {
-        sync()
+    suspend fun sessionWritten(ended: EndedCall): Boolean {
         val rows = withContext(Dispatchers.IO) {
             callLog.rowsSince(ended.startedAt - CallLogMatching.TOLERANCE_MILLIS)
         }
-        if (!CallLogMatching.hasMainRow(rows, ended)) return null
-        return CallLogMatching.sessionRows(rows, ended).mapNotNull { db.calls().byCallLogId(it.id) }
+        return CallLogMatching.hasMainRow(rows, ended)
     }
 
     /** Saves a new note or updates note [noteId]. Returns the note id. */

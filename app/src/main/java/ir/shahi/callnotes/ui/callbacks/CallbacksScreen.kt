@@ -45,6 +45,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ir.shahi.callnotes.AppContainer
 import ir.shahi.callnotes.appContainer
+import ir.shahi.callnotes.core.CatchUpSource
 import ir.shahi.callnotes.data.CallbackRow
 import ir.shahi.callnotes.phone.ContactIntents
 import ir.shahi.callnotes.telephony.CallbackNotifier
@@ -58,7 +59,7 @@ class CallbacksViewModel(private val container: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun sync() {
-        viewModelScope.launch { runCatching { container.repository.sync() } }
+        viewModelScope.launch { runCatching { container.catchUp.run(CatchUpSource.APP_OPEN) } }
     }
 
     fun done(id: Long) {

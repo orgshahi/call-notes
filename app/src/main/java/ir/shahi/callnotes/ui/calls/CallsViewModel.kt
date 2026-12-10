@@ -6,11 +6,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ir.shahi.callnotes.appContainer
+import ir.shahi.callnotes.core.CatchUpSource
 import ir.shahi.callnotes.data.CallRepository
 import ir.shahi.callnotes.data.CallRow
 import ir.shahi.callnotes.data.NoteRow
 import ir.shahi.callnotes.settings.AppSettings
 import ir.shahi.callnotes.settings.SettingsRepository
+import ir.shahi.callnotes.telephony.CallCatchUp
 import ir.shahi.callnotes.ui.Formats
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +50,7 @@ data class CallsUiState(
 class CallsViewModel(
     private val repository: CallRepository,
     private val settingsRepository: SettingsRepository,
+    private val catchUp: CallCatchUp,
 ) : ViewModel() {
 
     private val onlyWithoutNotes = MutableStateFlow(false)
@@ -75,7 +78,7 @@ class CallsViewModel(
     }
 
     fun sync() {
-        viewModelScope.launch { runCatching { repository.sync() } }
+        viewModelScope.launch { runCatching { catchUp.run(CatchUpSource.APP_OPEN) } }
     }
 
     fun dismissBatteryHint() {
@@ -88,7 +91,7 @@ class CallsViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = this[APPLICATION_KEY]!!.appContainer
-                CallsViewModel(c.repository, c.settings)
+                CallsViewModel(c.repository, c.settings, c.catchUp)
             }
         }
     }

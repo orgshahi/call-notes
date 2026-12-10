@@ -15,11 +15,13 @@ import androidx.room.RoomDatabase
         PersonEntity::class, CallEntity::class, NoteEntity::class,
         CallbackEntity::class, DiagnosticEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
     autoMigrations = [
         // v2: «باید زنگ بزنم» list and troubleshooting log (new tables only).
         AutoMigration(from = 1, to = 2),
+        // v3: calls.notified (safety net: each call is notified exactly once).
+        AutoMigration(from = 2, to = 3),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

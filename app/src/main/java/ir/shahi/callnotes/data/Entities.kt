@@ -1,5 +1,6 @@
 package ir.shahi.callnotes.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -49,6 +50,13 @@ data class CallEntity(
     val durationSeconds: Long,
     /** `CallLog.Calls._ID` of the row this call came from, so it is never imported twice. */
     val callLogId: Long?,
+    /**
+     * False until one path (end of call, periodic check, app open, boot) has claimed the call
+     * and shown its notification, so it is notified exactly once. Calls stored before this
+     * column existed count as done (SQL default 1).
+     */
+    @ColumnInfo(defaultValue = "1")
+    val notified: Boolean = false,
 )
 
 @Entity(

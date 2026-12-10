@@ -83,6 +83,14 @@ interface CallDao {
     @Query("SELECT * FROM calls WHERE callLogId = :callLogId")
     suspend fun byCallLogId(callLogId: Long): CallEntity?
 
+    /** Calls whose notification has not been handled yet, oldest first. */
+    @Query("SELECT * FROM calls WHERE notified = 0 ORDER BY startTime, id")
+    suspend fun pendingNotify(): List<CallEntity>
+
+    /** Marks a call as notified. Returns 1 only for the one caller that actually flipped it. */
+    @Query("UPDATE calls SET notified = 1 WHERE id = :id AND notified = 0")
+    suspend fun claimNotify(id: Long): Int
+
     @Query(
         """
         SELECT c.id, c.phone, c.rawNumber, c.direction, c.startTime, c.durationSeconds,

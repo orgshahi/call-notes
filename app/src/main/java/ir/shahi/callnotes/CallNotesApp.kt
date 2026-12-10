@@ -10,7 +10,9 @@ import ir.shahi.callnotes.settings.SettingsRepository
 import ir.shahi.callnotes.data.Diagnostics
 import ir.shahi.callnotes.telephony.AfterCallNotifier
 import ir.shahi.callnotes.telephony.CallbackNotifier
+import ir.shahi.callnotes.telephony.CallCatchUp
 import ir.shahi.callnotes.telephony.CallbackSummaryWorker
+import ir.shahi.callnotes.telephony.CatchUpWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,12 +20,17 @@ import kotlinx.coroutines.launch
 
 /** Hand-wired dependencies, created once per process. */
 class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
     val database: AppDatabase = AppDatabase.create(context)
     val settings = SettingsRepository(context)
     val diagnostics = Diagnostics(database)
     val repository = CallRepository(database, CallLogSource(context), ContactsSource(context), settings, diagnostics)
     val notifier = AfterCallNotifier(context)
     val callbackNotifier = CallbackNotifier(context)
+
+    /** Safety net: finds every call not yet notified and notifies it once. */
+    val catchUp by lazy { CallCatchUp(appContext, this) }
 
     /** App-wide background work that must outlive a screen. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -45,6 +52,8 @@ class CallNotesApp : Application() {
         container.callbackNotifier.createChannels()
         container.scope.launch {
             // Never let a scheduling problem crash the app at start.
+            runCatching { CatchUpWorker.schedulePeriodic(this@CallNotesApp) }
+                .onFailure { container.diagnostics.log(Diagnostics.ERROR, "زمان‌بندی بررسی ۱۵ دقیقه‌ای: ${it.message}") }
             runCatching {
                 val s = container.settings.current()
                 CallbackSummaryWorker.schedule(this@CallNotesApp, s.callbackSummaryHour, s.callbackSummaryMinute)
