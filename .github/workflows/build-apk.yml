@@ -53,7 +53,10 @@ jobs:
         run: |
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           SRC=app/build/outputs/apk/release/app-release.apk
-          "$APKSIGNER" verify --print-certs "$SRC" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          # Fails the build if the APK is not properly signed.
+          "$APKSIGNER" verify "$SRC"
+          # Print the certificate fingerprint for reference (output format varies by version).
+          "$APKSIGNER" verify --print-certs "$SRC" | grep -iE "certificate (DN|SHA-256)" || true
           NAME="call-notes-1.0.${GITHUB_RUN_NUMBER}"
           mkdir -p out
           cp "$SRC" "out/$NAME.apk"
