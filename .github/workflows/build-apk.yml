@@ -57,7 +57,7 @@ jobs:
           "$APKSIGNER" verify "$SRC"
           # Print the certificate fingerprint for reference (output format varies by version).
           "$APKSIGNER" verify --print-certs "$SRC" | grep -iE "certificate (DN|SHA-256)" || true
-          NAME="call-notes-1.0.${GITHUB_RUN_NUMBER}"
+          NAME="CallMind-$(cat VERSION)-build${GITHUB_RUN_NUMBER}"
           mkdir -p out
           cp "$SRC" "out/$NAME.apk"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">یادداشت تماس</string>
+    <string name="app_name">CallMind</string>
+    <string name="widget_description">پیگیری‌های امروز، باید زنگ بزنم و تماس‌های بدون یادداشت</string>
 </resources>

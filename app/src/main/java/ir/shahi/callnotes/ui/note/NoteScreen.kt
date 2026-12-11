@@ -3,6 +3,7 @@ package ir.shahi.callnotes.ui.note
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.speech.RecognizerIntent
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -68,6 +69,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.shahi.callnotes.core.CallDirection
 import ir.shahi.callnotes.phone.ContactIntents
 import ir.shahi.callnotes.phone.Dictation
+import ir.shahi.callnotes.phone.TaskManager
+import ir.shahi.callnotes.settings.ReminderTarget
 import ir.shahi.callnotes.ui.Formats
 import ir.shahi.callnotes.ui.components.CalendarDatePickerDialog
 
@@ -81,14 +84,23 @@ private object DictationState {
 fun NoteScreen(
     onDone: () -> Unit,
     onEditNote: (Long) -> Unit,
+    onOpenPerson: (String) -> Unit,
     vm: NoteViewModel = viewModel(factory = NoteViewModel.Factory),
 ) {
     val context = LocalContext.current
+    val hostActivity = LocalActivity.current
     val calendar = vm.settings.calendar
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(vm.done) { if (vm.done) onDone() }
+    LaunchedEffect(vm.done) {
+        if (vm.done) {
+            val sentence = vm.taskManagerSentence
+            val activity = hostActivity
+            if (sentence != null && activity != null) TaskManager.send(activity, sentence, vm.settings.taskManagerUrl)
+            onDone()
+        }
+    }
     // Back from Android's contact form: the new contact's name replaces the app's own name.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshContacts() }
 
@@ -137,11 +149,22 @@ fun NoteScreen(
         },
         bottomBar = {
             Surface(tonalElevation = 3.dp, modifier = Modifier.imePadding()) {
-                Button(
-                    onClick = vm::save,
-                    enabled = vm.loaded,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                ) { Text("ذخیره") }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { vm.save() },
+                        enabled = vm.loaded,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("ذخیره") }
+                    // Spec: with a follow-up date, offer sending it to Task Manager (unless reminders are app-only).
+                    if (vm.followUpDate != null && vm.settings.reminderTarget != ReminderTarget.APP_ONLY) {
+                        OutlinedButton(onClick = { vm.save(sendToTaskManager = true) }, enabled = vm.loaded) {
+                            Text("ذخیره و ارسال به Task Manager")
+                        }
+                    }
+                }
             }
         },
     ) { padding ->
@@ -184,7 +207,12 @@ fun NoteScreen(
                             modifier = Modifier.fillMaxWidth().focusRequester(phoneFocus),
                         )
                     } else {
-                        Text(Formats.phone(vm.phone), style = MaterialTheme.typography.bodyLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(Formats.phone(vm.phone), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            if (vm.phone.isNotEmpty()) {
+                                TextButton(onClick = { onOpenPerson(vm.phone) }) { Text("صفحهٔ شخص") }
+                            }
+                        }
                     }
 
                     val person = vm.person

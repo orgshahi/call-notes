@@ -1,6 +1,8 @@
 package ir.shahi.callnotes.ui.calls
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.automirrored.filled.PhoneCallback
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -71,9 +77,14 @@ fun CallsScreen(
     onManualNote: () -> Unit,
     onOpenCallbacks: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenReport: () -> Unit,
+    onOpenFollowUps: () -> Unit,
+    onOpenPerson: (String) -> Unit,
     viewModel: CallsViewModel = viewModel(factory = CallsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val dueFollowUps by viewModel.dueFollowUps.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // Re-read permissions and battery state every time the screen comes back to the front.
@@ -88,8 +99,14 @@ fun CallsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("تماس‌ها") },
+                title = { Text("CallMind") },
                 actions = {
+                    IconButton(onClick = onOpenSearch) {
+                        Icon(Icons.Filled.Search, contentDescription = "جست‌وجو")
+                    }
+                    IconButton(onClick = onOpenReport) {
+                        Icon(Icons.Filled.Assessment, contentDescription = "گزارش")
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = "تنظیمات")
                     }
@@ -118,9 +135,12 @@ fun CallsScreen(
             if (state.openCallbacks > 0) {
                 item(key = "callbacks") { CallbacksCard(state.openCallbacks, onOpenCallbacks) }
             }
+            if (dueFollowUps > 0) {
+                item(key = "followups") { FollowUpsCard(dueFollowUps, onOpenFollowUps) }
+            }
 
             item(key = "filters") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(
                         selected = !state.onlyWithoutNotes,
                         onClick = { viewModel.setOnlyWithoutNotes(false) },
@@ -131,6 +151,8 @@ fun CallsScreen(
                         onClick = { viewModel.setOnlyWithoutNotes(true) },
                         label = { Text("بدون یادداشت") },
                     )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onOpenFollowUps) { Text("پیگیری‌ها") }
                 }
             }
 
@@ -157,7 +179,11 @@ fun CallsScreen(
                 }
                 items(group.items, key = { it.key }) { item ->
                     when (item) {
-                        is TimelineItem.Call -> CallCard(item.row, state.settings.calendar) { onOpenCall(item.row.id) }
+                        is TimelineItem.Call -> CallCard(
+                            item.row, state.settings.calendar,
+                            onClick = { onOpenCall(item.row.id) },
+                            onLongClick = { onOpenPerson(item.row.phone) },
+                        )
                         is TimelineItem.ManualNote -> ManualNoteCard(item.row) { onOpenNote(item.row.id) }
                     }
                 }
@@ -166,13 +192,14 @@ fun CallsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CallCard(row: CallRow, calendar: CalendarKind, onClick: () -> Unit) {
+private fun CallCard(row: CallRow, calendar: CalendarKind, onClick: () -> Unit, onLongClick: () -> Unit) {
     val hasNote = row.noteCount > 0
     val (icon, tint) = directionIcon(row.direction)
     val name = row.contactName?.takeIf { it.isNotBlank() } ?: row.customName?.takeIf { it.isNotBlank() }
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "صفحهٔ شخص"),
         colors = CardDefaults.cardColors(
             containerColor = if (hasNote) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -273,6 +300,26 @@ private fun CallbacksCard(count: Int, onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Text(
                 "باید زنگ بزنم (${PersianDigits.toPersian(count)})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
+    }
+}
+
+@Composable
+private fun FollowUpsCard(count: Int, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Event, contentDescription = null)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                "پیگیری‌های امروز (${PersianDigits.toPersian(count)})",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),

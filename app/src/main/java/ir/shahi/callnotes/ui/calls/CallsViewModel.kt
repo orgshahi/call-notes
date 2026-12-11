@@ -73,6 +73,10 @@ class CallsViewModel(
         CallsUiState(groups, withoutNotes, settings, loaded = true, openCallbacks = openCallbacks)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallsUiState())
 
+    /** Open follow-ups due today or earlier. */
+    val dueFollowUps: StateFlow<Int> = repository.notes.observeDueCount(Formats.today())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     fun setOnlyWithoutNotes(value: Boolean) {
         onlyWithoutNotes.value = value
     }

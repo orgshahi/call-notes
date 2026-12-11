@@ -41,6 +41,24 @@ data class NoteRow(
     val company: String?,
 )
 
+/** A note with a follow-up date and the person's names. */
+data class FollowUpRow(
+    val id: Long,
+    val callId: Long?,
+    val phone: String,
+    val text: String,
+    val tags: String,
+    val followUpDate: Long,
+    val followUpDone: Boolean,
+    val createdAt: Long,
+    val contactName: String?,
+    val customName: String?,
+    val company: String?,
+) {
+    val displayName: String?
+        get() = contactName?.takeIf { it.isNotBlank() } ?: customName?.takeIf { it.isNotBlank() }
+}
+
 @Dao
 interface PersonDao {
     @Query("SELECT * FROM persons WHERE phone = :phone")
@@ -51,6 +69,9 @@ interface PersonDao {
 
     @Query("SELECT * FROM persons")
     suspend fun all(): List<PersonEntity>
+
+    @Query("SELECT * FROM persons")
+    fun observeAll(): Flow<List<PersonEntity>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfMissing(person: PersonEntity): Long
@@ -83,6 +104,19 @@ interface CallDao {
     @Query("SELECT * FROM calls WHERE callLogId = :callLogId")
     suspend fun byCallLogId(callLogId: Long): CallEntity?
 
+    @Insert
+    suspend fun insert(call: CallEntity): Long
+
+    @Query("SELECT * FROM calls ORDER BY startTime")
+    suspend fun all(): List<CallEntity>
+
+    /** A restored call (from a backup) that is not linked to the phone's call log yet. */
+    @Query("SELECT * FROM calls WHERE phone = :phone AND startTime = :startTime AND callLogId IS NULL LIMIT 1")
+    suspend fun findUnlinked(phone: String, startTime: Long): CallEntity?
+
+    @Query("UPDATE calls SET callLogId = :callLogId WHERE id = :id")
+    suspend fun linkCallLog(id: Long, callLogId: Long)
+
     /** Calls whose notification has not been handled yet, oldest first. */
     @Query("SELECT * FROM calls WHERE notified = 0 ORDER BY startTime, id")
     suspend fun pendingNotify(): List<CallEntity>
@@ -103,6 +137,35 @@ interface CallDao {
         """
     )
     fun timeline(limit: Int): Flow<List<CallRow>>
+
+    @Query(
+        """
+        SELECT c.id, c.phone, c.rawNumber, c.direction, c.startTime, c.durationSeconds,
+               p.contactName, p.customName, p.company, p.jobTitle,
+               (SELECT COUNT(*) FROM notes n WHERE n.callId = c.id) AS noteCount,
+               (SELECT n.text FROM notes n WHERE n.callId = c.id ORDER BY n.createdAt DESC LIMIT 1) AS lastNote
+        FROM calls c LEFT JOIN persons p ON p.phone = c.phone
+        WHERE c.phone = :phone
+        ORDER BY c.startTime DESC
+        """
+    )
+    fun forPhone(phone: String): Flow<List<CallRow>>
+
+    /** Answered or outgoing calls since [since] that have no note (widget, reminders). */
+    @Query(
+        """
+        SELECT COUNT(*) FROM calls c
+        WHERE c.startTime >= :since AND c.direction != 'MISSED'
+          AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.callId = c.id)
+        """
+    )
+    suspend fun countWithoutNotesSince(since: Long): Int
+
+    @Query("SELECT * FROM calls WHERE phone = :phone ORDER BY startTime DESC LIMIT 1")
+    suspend fun lastFor(phone: String): CallEntity?
+
+    @Query("SELECT COUNT(*) FROM calls WHERE phone = :phone")
+    suspend fun countFor(phone: String): Int
 }
 
 @Dao
@@ -122,6 +185,58 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE callId = :callId ORDER BY createdAt DESC")
     fun observeForCall(callId: Long): Flow<List<NoteEntity>>
 
+    @Query("SELECT * FROM notes ORDER BY createdAt")
+    suspend fun all(): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE phone = :phone ORDER BY createdAt DESC")
+    fun forPhone(phone: String): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM notes WHERE phone = :phone ORDER BY createdAt DESC LIMIT 1")
+    suspend fun lastFor(phone: String): NoteEntity?
+
+    /** The nearest open follow-up of a number. */
+    @Query("SELECT * FROM notes WHERE phone = :phone AND followUpDate IS NOT NULL AND followUpDone = 0 ORDER BY followUpDate LIMIT 1")
+    suspend fun openFollowUpFor(phone: String): NoteEntity?
+
+    @Query(
+        """
+        SELECT n.id, n.callId, n.phone, n.text, n.tags, n.followUpDate, n.followUpDone, n.createdAt,
+               p.contactName, p.customName, p.company
+        FROM notes n LEFT JOIN persons p ON p.phone = n.phone
+        WHERE n.followUpDate IS NOT NULL
+        ORDER BY n.followUpDate, n.createdAt
+        """
+    )
+    fun observeFollowUps(): Flow<List<FollowUpRow>>
+
+    /** Open follow-ups due on or before [day] (today's and overdue ones). */
+    @Query(
+        """
+        SELECT n.id, n.callId, n.phone, n.text, n.tags, n.followUpDate, n.followUpDone, n.createdAt,
+               p.contactName, p.customName, p.company
+        FROM notes n LEFT JOIN persons p ON p.phone = n.phone
+        WHERE n.followUpDate IS NOT NULL AND n.followUpDone = 0 AND n.followUpDate <= :day
+        ORDER BY n.followUpDate, n.createdAt
+        """
+    )
+    suspend fun openFollowUpsUntil(day: Long): List<FollowUpRow>
+
+    @Query(
+        """
+        SELECT n.id, n.callId, n.phone, n.text, n.tags, n.followUpDate, n.followUpDone, n.createdAt,
+               p.contactName, p.customName, p.company
+        FROM notes n LEFT JOIN persons p ON p.phone = n.phone
+        WHERE n.id = :id AND n.followUpDate IS NOT NULL
+        """
+    )
+    suspend fun followUp(id: Long): FollowUpRow?
+
+    @Query("UPDATE notes SET followUpDone = :done, updatedAt = :now WHERE id = :id")
+    suspend fun setFollowUpDone(id: Long, done: Boolean, now: Long)
+
+    @Query("SELECT COUNT(*) FROM notes WHERE followUpDate IS NOT NULL AND followUpDone = 0 AND followUpDate <= :day")
+    fun observeDueCount(day: Long): Flow<Int>
+
     @Query(
         """
         SELECT n.id, n.callId, n.phone, n.text, n.tags, n.followUpDate, n.createdAt,
@@ -133,6 +248,17 @@ interface NoteDao {
         """
     )
     fun manualNotes(limit: Int): Flow<List<NoteRow>>
+
+    /** Every note with the person's names, newest first (search). */
+    @Query(
+        """
+        SELECT n.id, n.callId, n.phone, n.text, n.tags, n.followUpDate, n.createdAt,
+               p.contactName, p.customName, p.company
+        FROM notes n LEFT JOIN persons p ON p.phone = n.phone
+        ORDER BY n.createdAt DESC
+        """
+    )
+    fun observeAllRows(): Flow<List<NoteRow>>
 }
 
 /** An open call-back item with the person's names, for lists and notifications. */
@@ -161,6 +287,9 @@ interface CallbackDao {
 
     @Query("SELECT * FROM callbacks WHERE id = :id")
     suspend fun get(id: Long): CallbackEntity?
+
+    @Query("SELECT * FROM callbacks ORDER BY firstMissedAt")
+    suspend fun all(): List<CallbackEntity>
 
     @Query("SELECT * FROM callbacks WHERE phone = :phone AND status = 'OPEN' ORDER BY id DESC LIMIT 1")
     suspend fun openFor(phone: String): CallbackEntity?

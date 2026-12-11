@@ -26,6 +26,9 @@ import ir.shahi.callnotes.core.PersianDigits
 import ir.shahi.callnotes.core.PhoneNumbers
 import ir.shahi.callnotes.data.Diagnostics
 import ir.shahi.callnotes.phone.Permissions
+import ir.shahi.callnotes.overlay.OverlayWindows
+import ir.shahi.callnotes.overlay.QuickNoteWindow
+import ir.shahi.callnotes.widget.CallMindWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,6 +62,7 @@ class CallCatchUp(private val context: Context, private val container: AppContai
         }
         val repo = container.repository
         repo.sync()
+        CallMindWidget.refresh(context)
 
         val calls = repo.calls.pendingNotify()
         if (calls.isEmpty()) return 0
@@ -92,6 +96,9 @@ class CallCatchUp(private val context: Context, private val container: AppContai
                 when (item.action) {
                     NotifyAction.AFTER_CALL -> {
                         container.notifier.showAfterCall(call, persons[call.phone])
+                        if (source == CatchUpSource.AFTER_CALL && settings.floatingAfterCall && OverlayWindows.canDraw(context)) {
+                            QuickNoteWindow.show(context, call, persons[call.phone])
+                        }
                         diag.log(Diagnostics.NOTIFY, "اعلان یادداشت: $who (${call.direction.persianLabel()})")
                     }
                     NotifyAction.CALLBACK -> {
@@ -126,6 +133,7 @@ class CallCatchUp(private val context: Context, private val container: AppContai
                 PersianDigits.toPersian("${source.label()}: ${claimed.size} تماس جاافتاده ثبت شد، ${shown.size} اعلان"),
             )
         }
+        CallMindWidget.refresh(context)
         return shown.size
     }
 

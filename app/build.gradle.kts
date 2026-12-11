@@ -8,7 +8,8 @@ plugins {
 // Every CI build gets a higher versionCode so a new APK installs over the old one.
 val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
 val appVersionCode = ciRunNumber ?: 1
-val appVersionName = "1.0.${ciRunNumber ?: 0}"
+// Release version is set by hand in the VERSION file; the build number tells builds apart.
+val appVersionName = rootProject.file("VERSION").readText().trim()
 
 // Release signing comes from environment variables (set by the GitHub Actions workflow from
 // repository secrets). Without them the release build falls back to unsigned.
@@ -73,6 +74,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment.ktx)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

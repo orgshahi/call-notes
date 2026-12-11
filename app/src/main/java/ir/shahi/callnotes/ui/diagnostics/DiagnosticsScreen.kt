@@ -145,6 +145,6 @@ private fun kindColor(kind: String): Color? = when (kind) {
 private fun copyAll(context: Context, entries: List<DiagnosticEntity>) {
     val text = entries.joinToString("\n") { "${stamp(it.time)} [${it.kind}] ${it.message}" }
     context.getSystemService(ClipboardManager::class.java)
-        .setPrimaryClip(ClipData.newPlainText("عیب‌یابی یادداشت تماس", text))
+        .setPrimaryClip(ClipData.newPlainText("عیب‌یابی CallMind", text))
     Toast.makeText(context, "کپی شد", Toast.LENGTH_SHORT).show()
 }

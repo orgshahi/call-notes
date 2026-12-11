@@ -4,4 +4,9 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@color/background</item>
     </style>
+
+    <!-- Invisible activity behind «ارسال به Task Manager» on a notification. -->
+    <style name="Theme.CallNotes.Invisible" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

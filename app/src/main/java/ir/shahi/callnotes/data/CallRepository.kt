@@ -76,6 +76,12 @@ class CallRepository(
                         callLogId = row.id,
                         notified = firstImport,
                     )
+                    // A call restored from a backup is linked to its call log row, not imported twice.
+                    val restored = db.calls().findUnlinked(phone, row.date)
+                    if (restored != null) {
+                        db.calls().linkCallLog(restored.id, row.id)
+                        continue
+                    }
                     val id = db.calls().insertIgnore(call)
                     if (id != -1L) {
                         added++

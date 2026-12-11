@@ -29,6 +29,7 @@ class Diagnostics(private val db: AppDatabase) {
         const val NOTIFY = "NOTIFY"
         const val CALLBACK = "CALLBACK"
         const val CATCH_UP = "CATCH_UP"
+        const val BACKUP = "BACKUP"
         const val ERROR = "ERROR"
 
         fun label(kind: String): String = when (kind) {
@@ -39,6 +40,7 @@ class Diagnostics(private val db: AppDatabase) {
             NOTIFY -> "اعلان"
             CALLBACK -> "باید زنگ بزنم"
             CATCH_UP -> "شبکهٔ اطمینان"
+            BACKUP -> "پشتیبان"
             ERROR -> "خطا"
             else -> kind
         }

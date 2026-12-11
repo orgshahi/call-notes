@@ -19,6 +19,8 @@ import ir.shahi.callnotes.data.NoteEntity
 import ir.shahi.callnotes.data.PersonEntity
 import ir.shahi.callnotes.data.Tags
 import ir.shahi.callnotes.settings.AppSettings
+import ir.shahi.callnotes.phone.TaskManager
+import ir.shahi.callnotes.widget.CallMindWidget
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -62,6 +64,9 @@ class NoteViewModel(
     var followUpDate by mutableStateOf<Long?>(null)
     var error by mutableStateOf<String?>(null); private set
     var done by mutableStateOf(false); private set
+
+    /** Set by «ذخیره و ارسال به Task Manager»: the sentence, sent by the screen once saved. */
+    var taskManagerSentence by mutableStateOf<String?>(null); private set
 
     /** Other notes of the same call. */
     var callNotes by mutableStateOf<List<NoteEntity>>(emptyList()); private set
@@ -146,7 +151,7 @@ class NoteViewModel(
         viewModelScope.launch { runCatching { repo.refreshContactNames() } }
     }
 
-    fun save() {
+    fun save(sendToTaskManager: Boolean = false) {
         val phone = phone
         if (mode == NoteMode.MANUAL && phone.isEmpty()) {
             error = "شمارهٔ تلفن را وارد کنید"
@@ -161,7 +166,7 @@ class NoteViewModel(
             )
             val hasContent = text.isNotBlank() || selectedTags.isNotEmpty() || followUpDate != null
             if (hasContent || editingNote != null) {
-                repo.saveNote(
+                val id = repo.saveNote(
                     noteId = editingNote?.id,
                     callId = editingNote?.callId ?: call?.id,
                     phone = phone,
@@ -169,8 +174,12 @@ class NoteViewModel(
                     tags = selectedTags.toList(),
                     followUpDate = followUpDate,
                 )
+                if (sendToTaskManager) {
+                    repo.notes.followUp(id)?.let { taskManagerSentence = TaskManager.sentence(settings, it) }
+                }
             }
             call?.let { container.notifier.cancelForCall(it.id) }
+            CallMindWidget.refresh(container.appContext)
             done = true
         }
     }
@@ -179,6 +188,7 @@ class NoteViewModel(
         val note = editingNote ?: return
         viewModelScope.launch {
             repo.notes.delete(note.id)
+            CallMindWidget.refresh(container.appContext)
             done = true
         }
     }

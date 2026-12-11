@@ -63,6 +63,12 @@ import ir.shahi.callnotes.core.PersianDigits
 import ir.shahi.callnotes.core.PhoneNumbers
 import ir.shahi.callnotes.settings.AppSettings
 import ir.shahi.callnotes.telephony.CallbackSummaryWorker
+import ir.shahi.callnotes.telephony.FollowUpReminderWorker
+import ir.shahi.callnotes.telephony.WeeklyReportWorker
+import ir.shahi.callnotes.settings.CalendarKind
+import ir.shahi.callnotes.settings.ReminderTarget
+import ir.shahi.callnotes.ui.lock.AppLock
+import ir.shahi.callnotes.widget.CallMindWidget
 import ir.shahi.callnotes.ui.Formats
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -94,6 +100,28 @@ class SettingsViewModel(private val c: AppContainer, private val app: android.ap
     fun setSummaryTime(hour: Int, minute: Int) = go {
         s.setCallbackSummaryTime(hour, minute)
         CallbackSummaryWorker.schedule(app, hour, minute)
+    }
+
+    fun setTags(tags: List<String>) = go { s.setPresetTags(tags) }
+    fun setDictation(tag: String) = go { s.setDictationLanguage(tag) }
+    fun setCalendar(v: CalendarKind) = go { s.setCalendar(v) }
+    fun setReminderTime(hour: Int, minute: Int) = go {
+        s.setReminderTime(hour, minute)
+        FollowUpReminderWorker.schedule(app, hour, minute)
+    }
+    fun setReminderTarget(v: ReminderTarget) = go { s.setReminderTarget(v) }
+    fun setTaskManagerUrl(v: String) = go { s.setTaskManagerUrl(v) }
+    fun setTemplate(v: String) = go { s.setFollowUpTemplate(v) }
+    fun setWeekly(enabled: Boolean, day: Int, hour: Int, minute: Int) = go {
+        s.setWeeklyReport(enabled, day, hour, minute)
+        WeeklyReportWorker.schedule(app)
+    }
+    fun setCallerCard(v: Boolean) = go { s.setCallerCard(v) }
+    fun setFloating(v: Boolean) = go { s.setFloatingAfterCall(v) }
+    fun setLock(v: Boolean) = go {
+        s.setLockEnabled(v)
+        if (v) AppLock.markUnlocked() // the user is here already; lock from the next start
+        CallMindWidget.refresh(app)
     }
 
     fun addIgnored(raw: String) = go { s.addIgnoredNumber(PhoneNumbers.normalize(raw)) }
@@ -143,6 +171,8 @@ fun SettingsScreen(
             MinDurationRow(st, vm::setMinDuration)
             SwitchRow("فقط شماره‌هایی که در مخاطبین نیستند", st.unknownOnly, vm::setUnknownOnly)
 
+            CallWindowsSettings(st, vm)
+
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section("باید زنگ بزنم")
             SwitchRow("تماس‌های بی‌پاسخ", st.callbackMissed, vm::setCallbackMissed)
@@ -157,6 +187,13 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             IgnoredNumbers(ignored, vm::addIgnored, vm::removeIgnored)
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            NoteSettings(st, vm)
+            FollowUpSettings(st, vm)
+            WeeklyReportSettings(st, vm)
+            LockSettings(st, vm)
+            BackupSettings()
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Row(

@@ -15,7 +15,16 @@
     <!-- Safety net: after a restart, find calls the app could not see. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Phase 1 is fully offline: make sure no library adds network access. -->
+    <!-- App lock: fingerprint or the phone's screen lock. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Caller card and the optional quick-note window over other apps (granted by the user in
+         Android's settings; without it the card is a notification). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Keeps the app alive only while one of those windows is open. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- The app is fully offline: make sure no library adds network access. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
@@ -77,5 +86,58 @@
         <receiver
             android:name=".telephony.CallbackActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".telephony.FollowUpActionReceiver"
+            android:exported="false" />
+
+        <activity
+            android:name=".phone.TaskManagerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.CallNotes.Invisible" />
+
+        <receiver
+            android:name=".widget.CallMindWidget"
+            android:exported="true"
+            android:label="CallMind">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+
+        <service
+            android:name=".overlay.OverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the caller card or the quick-note window over other apps open during and right after a phone call." />
+        </service>
+
+        <!-- Optional call screening role: every call is allowed through unchanged. -->
+        <service
+            android:name=".overlay.CallerScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

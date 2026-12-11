@@ -12,6 +12,7 @@ import ir.shahi.callnotes.core.LineEvent
 import ir.shahi.callnotes.core.LineState
 import ir.shahi.callnotes.core.PhoneNumbers
 import ir.shahi.callnotes.data.Diagnostics
+import ir.shahi.callnotes.overlay.CallerCard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,6 +57,15 @@ class PhoneStateReceiver : BroadcastReceiver() {
                         is LineEvent.WaitingStopped ->
                             diag.log(Diagnostics.WAITING_STOP, "زنگ پشت‌خطی تمام شد (جواب، رد یا قطع)", event.at)
                     }
+                }
+                // «کارت تماس»: what the app knows about the number, while it rings or dials.
+                when {
+                    state == LineState.RINGING && number != null ->
+                        CallerCard.show(context, number, incoming = true, source = if (before.last == LineState.OFFHOOK) "پشت‌خطی" else "زنگ")
+                    // A session that never rang is an outgoing call (the number comes in a second broadcast).
+                    state == LineState.OFFHOOK && !result.state.startedRinging && number != null ->
+                        CallerCard.show(context, number, incoming = false, source = "شماره‌گیری")
+                    state == LineState.IDLE -> CallerCard.dismiss(context)
                 }
                 result.ended?.let { ended ->
                     val waiting = if (ended.waitingRingTimes.isEmpty()) "" else
