@@ -27,6 +27,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -106,6 +107,7 @@ fun FollowUpsScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
+    val scope = rememberCoroutineScope()
     var showDone by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
@@ -153,7 +155,7 @@ fun FollowUpsScreen(
                             onOpen = { onOpenNote(row.id) },
                             onDone = { vm.setDone(row.id, it) },
                             onSend = activity?.let { a ->
-                                { TaskManager.send(a, TaskManager.sentence(state.settings, row), state.settings.taskManagerUrl) }
+                                { scope.launch { TaskManager.sendOne(a, row.id) } }
                             },
                         )
                     }

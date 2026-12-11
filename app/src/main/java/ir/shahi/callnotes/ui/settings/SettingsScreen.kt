@@ -111,7 +111,6 @@ class SettingsViewModel(private val c: AppContainer, private val app: android.ap
     }
     fun setReminderTarget(v: ReminderTarget) = go { s.setReminderTarget(v) }
     fun setTaskManagerUrl(v: String) = go { s.setTaskManagerUrl(v) }
-    fun setTemplate(v: String) = go { s.setFollowUpTemplate(v) }
     fun setWeekly(enabled: Boolean, day: Int, hour: Int, minute: Int) = go {
         s.setWeeklyReport(enabled, day, hour, minute)
         WeeklyReportWorker.schedule(app)

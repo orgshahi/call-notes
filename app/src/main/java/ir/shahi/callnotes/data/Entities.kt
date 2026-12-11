@@ -76,6 +76,13 @@ data class NoteEntity(
     val followUpDone: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
+    /**
+     * SHA-256 of the Task Manager line the user last confirmed as pasted, or null if never sent.
+     * Compared with the hash of the current line to find «نفرستاده و تغییرکرده».
+     */
+    val tmSentHash: String? = null,
+    /** When that line was confirmed (epoch millis). */
+    val tmSentAt: Long? = null,
 )
 
 /** Tags are stored as `|tag1|tag2|` so a single LIKE '%|tag|%' finds them. */

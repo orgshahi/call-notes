@@ -18,23 +18,6 @@ class TextToolsTest {
     }
 
     @Test
-    fun `task manager sentence from the default template`() {
-        val s = TaskManagerSentence.build(
-            "پیگیری تماس با {نام} ({شرکت}): {متن} — تا {تاریخ}",
-            "علی رضایی", "نفت بهران", "ارسال پیش‌فاکتور\nجزئیات بیشتر", "۲۵ آذر",
-        )
-        assertEquals("پیگیری تماس با علی رضایی (نفت بهران): ارسال پیش‌فاکتور — تا ۲۵ آذر", s)
-    }
-
-    @Test
-    fun `empty company removes its brackets`() {
-        val s = TaskManagerSentence.build("پیگیری تماس با {نام} ({شرکت}): {متن} — تا {تاریخ}", "علی", null, "", "فردا")
-        assertEquals("پیگیری تماس با علی: پیگیری — تا فردا", s)
-        val t = TaskManagerSentence.build("{نام}، {شرکت} - {متن}", "علی", " ", "تماس", "x")
-        assertEquals("علی - تماس", t)
-    }
-
-    @Test
     fun `follow-up status`() {
         assertEquals(FollowUpStatus.OVERDUE, FollowUps.status(9, false, 10))
         assertEquals(FollowUpStatus.TODAY, FollowUps.status(10, false, 10))

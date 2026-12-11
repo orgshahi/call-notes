@@ -1,6 +1,6 @@
 package ir.shahi.callnotes.core
 
-/** Persian text helpers for search and generated sentences. */
+/** Persian text helpers for search. */
 object SearchText {
     /**
      * Makes Arabic and Persian spellings match: ي→ی, ك→ک, ة→ه, removes kashida and diacritics,
@@ -29,33 +29,6 @@ object SearchText {
         if (haystack.isNullOrBlank()) return false
         val q = normalize(query)
         return q.isNotEmpty() && normalize(haystack).contains(q)
-    }
-}
-
-/** The «ارسال به Task Manager» sentence, from the template in settings. */
-object TaskManagerSentence {
-    const val NAME = "{نام}"
-    const val COMPANY = "{شرکت}"
-    const val TEXT = "{متن}"
-    const val DATE = "{تاریخ}"
-
-    /**
-     * Fills the placeholders. An empty company also removes the brackets around it
-     * («علی رضایی ({شرکت})» → «علی رضایی»), and the note is shortened to its first line.
-     */
-    fun build(template: String, name: String, company: String?, text: String, date: String): String {
-        var s = template
-        if (company.isNullOrBlank()) {
-            s = s.replace(Regex("\\s*[(\\[«]\\s*\\{شرکت\\}\\s*[)\\]»]"), "")
-                .replace(Regex("\\s*[،,-]?\\s*\\{شرکت\\}"), "")
-        }
-        val firstLine = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
-        return s.replace(NAME, name.trim())
-            .replace(COMPANY, company?.trim().orEmpty())
-            .replace(TEXT, firstLine.ifEmpty { "پیگیری" })
-            .replace(DATE, date)
-            .replace(Regex(" {2,}"), " ")
-            .trim()
     }
 }
 

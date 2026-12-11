@@ -14,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import ir.shahi.callnotes.phone.TaskManagerConfirmDialog
 import ir.shahi.callnotes.ui.AppNavigation
 import ir.shahi.callnotes.ui.Routes
 import ir.shahi.callnotes.ui.theme.CallNotesTheme
@@ -46,10 +47,13 @@ class MainActivity : FragmentActivity() {
                 when {
                     lockEnabled == null -> Unit
                     locked -> LockScreen(onUnlock = ::unlock)
-                    else -> AppNavigation(
-                        pendingRoute = pendingRoute,
-                        onPendingConsumed = { pendingRoute = null },
-                    )
+                    else -> {
+                        AppNavigation(
+                            pendingRoute = pendingRoute,
+                            onPendingConsumed = { pendingRoute = null },
+                        )
+                        TaskManagerConfirmDialog()
+                    }
                 }
             }
         }
@@ -123,6 +127,11 @@ class MainActivity : FragmentActivity() {
             Intent(context, MainActivity::class.java)
                 .setAction(ACTION_OPEN_NOTE)
                 .putExtra(EXTRA_CALL_ID, callId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        /** Home page (calls list), e.g. from the summary when only Task Manager items are waiting. */
+        fun openHomeIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         fun openCallbacksIntent(context: Context): Intent =

@@ -38,6 +38,8 @@ class AppContainer(context: Context) {
     val callbackNotifier = CallbackNotifier(context)
     val followUpNotifier = FollowUpNotifier(context)
     val reports = ReportRepository(database)
+    /** Copied Task Manager batch waiting for «چسباندی؟». */
+    val taskManagerOutbox = ir.shahi.callnotes.phone.TaskManagerOutbox(context)
 
     /** Safety net: finds every call not yet notified and notifies it once. */
     val catchUp by lazy { CallCatchUp(appContext, this) }

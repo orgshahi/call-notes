@@ -150,7 +150,7 @@ internal fun NoteSettings(st: AppSettings, vm: SettingsViewModel) {
     }
 }
 
-/** Follow-up reminder time and target, Task Manager address and sentence template. */
+/** Follow-up reminder time and target, and the Task Manager address. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FollowUpSettings(st: AppSettings, vm: SettingsViewModel) {
@@ -171,15 +171,7 @@ internal fun FollowUpSettings(st: AppSettings, vm: SettingsViewModel) {
         modifier = Modifier.fillMaxWidth(),
         trailingIcon = if (url != st.taskManagerUrl) { { TextButton(onClick = { vm.setTaskManagerUrl(url) }) { Text("ذخیره") } } } else null,
     )
-    Hint("خالی باشد، متن پیگیری با منوی اشتراک‌گذاری اندروید فرستاده می‌شود.")
-    var template by remember(st.followUpTemplate) { mutableStateOf(st.followUpTemplate) }
-    OutlinedTextField(
-        template, { template = it },
-        label = { Text("قالب جملهٔ پیگیری") },
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        trailingIcon = if (template != st.followUpTemplate) { { TextButton(onClick = { vm.setTemplate(template) }) { Text("ذخیره") } } } else null,
-    )
-    Hint("جای‌نگهدارها: {نام} {شرکت} {متن} {تاریخ}")
+    Hint("خالی بگذارید تا نشانی پیش‌فرض برگردد. هر پیگیری یک خط «[CallMind id:n-…]» است؛ «ارسال جدیدها» در صفحهٔ اصلی فقط موارد تازه یا تغییرکرده را کپی می‌کند.")
 }
 
 /** «گزارش هفته» notification day and time. */

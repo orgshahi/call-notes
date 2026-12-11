@@ -1,5 +1,12 @@
 package ir.shahi.callnotes.ui.calls
 
+import androidx.activity.compose.LocalActivity
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.runtime.rememberCoroutineScope
+import ir.shahi.callnotes.phone.TaskManager
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -85,7 +92,10 @@ fun CallsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val dueFollowUps by viewModel.dueFollowUps.collectAsStateWithLifecycle()
+    val unsentTaskManager by viewModel.unsentTaskManager.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activity = LocalActivity.current
+    val scope = rememberCoroutineScope()
 
     // Re-read permissions and battery state every time the screen comes back to the front.
     var resumeTick by remember { mutableIntStateOf(0) }
@@ -101,6 +111,17 @@ fun CallsScreen(
             TopAppBar(
                 title = { Text("CallMind") },
                 actions = {
+                    // «ارسال جدیدها»: copies only new or changed follow-ups and opens Task Manager.
+                    IconButton(onClick = { activity?.let { a -> scope.launch { TaskManager.sendNew(a) } } }) {
+                        BadgedBox(badge = {
+                            if (unsentTaskManager > 0) Badge { Text(PersianDigits.toPersian(unsentTaskManager)) }
+                        }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = PersianDigits.toPersian("ارسال جدیدها به Task Manager ($unsentTaskManager)"),
+                            )
+                        }
+                    }
                     IconButton(onClick = onOpenSearch) {
                         Icon(Icons.Filled.Search, contentDescription = "جست‌وجو")
                     }

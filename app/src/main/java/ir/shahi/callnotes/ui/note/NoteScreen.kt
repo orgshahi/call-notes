@@ -95,9 +95,10 @@ fun NoteScreen(
 
     LaunchedEffect(vm.done) {
         if (vm.done) {
-            val sentence = vm.taskManagerSentence
+            val noteId = vm.taskManagerNoteId
             val activity = hostActivity
-            if (sentence != null && activity != null) TaskManager.send(activity, sentence, vm.settings.taskManagerUrl)
+            // Same line and flow as «ارسال جدیدها», as a one-item batch.
+            if (noteId != null && activity != null) TaskManager.sendOne(activity, noteId)
             onDone()
         }
     }

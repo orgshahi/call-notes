@@ -1,5 +1,6 @@
 package ir.shahi.callnotes.ui.calls
 
+import ir.shahi.callnotes.phone.TaskManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -75,6 +76,10 @@ class CallsViewModel(
 
     /** Open follow-ups due today or earlier. */
     val dueFollowUps: StateFlow<Int> = repository.notes.observeDueCount(Formats.today())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** Follow-ups «برای ارسال» to Task Manager (never sent, or changed since). */
+    val unsentTaskManager: StateFlow<Int> = TaskManager.observeUnsentCount(repository.notes)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     fun setOnlyWithoutNotes(value: Boolean) {

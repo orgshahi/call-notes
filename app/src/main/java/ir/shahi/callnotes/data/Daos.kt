@@ -168,6 +168,22 @@ interface CallDao {
     suspend fun countFor(phone: String): Int
 }
 
+/** An open follow-up as the Task Manager link needs it. */
+data class TmRow(
+    val id: Long,
+    val phone: String,
+    val text: String,
+    val followUpDate: Long?,
+    val followUpDone: Boolean,
+    val tmSentHash: String?,
+    val contactName: String?,
+    val customName: String?,
+    val company: String?,
+) {
+    val displayName: String?
+        get() = contactName?.takeIf { it.isNotBlank() } ?: customName?.takeIf { it.isNotBlank() }
+}
+
 @Dao
 interface NoteDao {
     @Insert
@@ -230,6 +246,32 @@ interface NoteDao {
         """
     )
     suspend fun followUp(id: Long): FollowUpRow?
+
+    /** Open follow-ups (candidates for Task Manager), oldest due first. */
+    @Query(
+        """
+        SELECT n.id, n.phone, n.text, n.followUpDate, n.followUpDone, n.tmSentHash,
+               p.contactName, p.customName, p.company
+        FROM notes n LEFT JOIN persons p ON p.phone = n.phone
+        WHERE n.followUpDate IS NOT NULL AND n.followUpDone = 0
+        ORDER BY n.followUpDate, n.createdAt
+        """
+    )
+    fun observeTmRows(): Flow<List<TmRow>>
+
+    @Query(
+        """
+        SELECT n.id, n.phone, n.text, n.followUpDate, n.followUpDone, n.tmSentHash,
+               p.contactName, p.customName, p.company
+        FROM notes n LEFT JOIN persons p ON p.phone = n.phone
+        WHERE n.id = :id
+        """
+    )
+    suspend fun tmRow(id: Long): TmRow?
+
+    /** «بله»: does not touch updatedAt, since the note itself did not change. */
+    @Query("UPDATE notes SET tmSentHash = :hash, tmSentAt = :at WHERE id = :id")
+    suspend fun setTmSent(id: Long, hash: String, at: Long)
 
     @Query("UPDATE notes SET followUpDone = :done, updatedAt = :now WHERE id = :id")
     suspend fun setFollowUpDone(id: Long, done: Boolean, now: Long)

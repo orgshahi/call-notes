@@ -31,6 +31,7 @@ class Diagnostics(private val db: AppDatabase) {
         const val CATCH_UP = "CATCH_UP"
         const val BACKUP = "BACKUP"
         const val ERROR = "ERROR"
+        const val TASK_MANAGER = "TASK_MANAGER"
 
         fun label(kind: String): String = when (kind) {
             LINE -> "وضعیت خط"
@@ -42,6 +43,7 @@ class Diagnostics(private val db: AppDatabase) {
             CATCH_UP -> "شبکهٔ اطمینان"
             BACKUP -> "پشتیبان"
             ERROR -> "خطا"
+            TASK_MANAGER -> "Task Manager"
             else -> kind
         }
     }

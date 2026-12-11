@@ -1,5 +1,6 @@
 package ir.shahi.callnotes.telephony
 
+import ir.shahi.callnotes.phone.TaskManager
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -86,20 +87,28 @@ class CallbackNotifier(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun showSummary(items: List<CallbackRow>) {
-        if (!Permissions.canNotify(context) || items.isEmpty()) return
-        val title = PersianDigits.toPersian("باید زنگ بزنم: ${items.size} مورد")
+    fun showSummary(items: List<CallbackRow>, unsentTaskManager: Int = 0) {
+        if (!Permissions.canNotify(context) || (items.isEmpty() && unsentTaskManager <= 0)) return
+        val tmLine = if (unsentTaskManager > 0) {
+            PersianDigits.toPersian("$unsentTaskManager پیگیری هنوز به Task Manager نرفته")
+        } else null
+        val title = if (items.isNotEmpty()) PersianDigits.toPersian("باید زنگ بزنم: ${items.size} مورد") else tmLine!!
         val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
         items.take(7).forEach { style.addLine((it.displayName ?: Formats.phone(it.phone)) + " — " + describe(it)) }
-        if (items.size > 7) style.setSummaryText(PersianDigits.toPersian("و ${items.size - 7} مورد دیگر"))
+        if (items.size > 7) style.addLine(PersianDigits.toPersian("و ${items.size - 7} مورد دیگر"))
+        if (tmLine != null && items.isNotEmpty()) style.addLine(tmLine)
         val open = PendingIntent.getActivity(
-            context, SUMMARY_ID, MainActivity.openCallbacksIntent(context),
+            context, SUMMARY_ID,
+            if (items.isNotEmpty()) MainActivity.openCallbacksIntent(context) else MainActivity.openHomeIntent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val text = if (items.isNotEmpty()) {
+            items.take(3).joinToString("، ") { it.displayName ?: Formats.phone(it.phone) }
+        } else "برای ارسال، در صفحهٔ اصلی «ارسال جدیدها» را بزنید"
         val notification = NotificationCompat.Builder(context, CHANNEL_SUMMARY)
             .setSmallIcon(R.drawable.ic_stat_note)
             .setContentTitle(title)
-            .setContentText(items.take(3).joinToString("، ") { it.displayName ?: Formats.phone(it.phone) })
+            .setContentText(text)
             .setStyle(style)
             .setContentIntent(open)
             .setAutoCancel(true)
@@ -210,9 +219,13 @@ class CallbackSummaryWorker(context: Context, params: WorkerParameters) : Corout
         val container = applicationContext.appContainer
         runCatching { container.catchUp.run(CatchUpSource.SUMMARY) }
         val open = container.repository.callbacks.open()
-        if (open.isNotEmpty()) {
-            container.callbackNotifier.showSummary(open)
-            container.diagnostics.log(Diagnostics.NOTIFY, PersianDigits.toPersian("جمع‌بندی باید زنگ بزنم: ${open.size} مورد"))
+        val unsent = runCatching { TaskManager.unsentCount(container.repository.notes) }.getOrDefault(0)
+        if (open.isNotEmpty() || unsent > 0) {
+            container.callbackNotifier.showSummary(open, unsent)
+            container.diagnostics.log(
+                Diagnostics.NOTIFY,
+                PersianDigits.toPersian("جمع‌بندی: باید زنگ بزنم ${open.size} مورد، Task Manager $unsent پیگیری"),
+            )
         }
         val s = container.settings.current()
         // Chained after this run: REPLACE from inside the worker would cancel the running work.

@@ -19,7 +19,6 @@ import ir.shahi.callnotes.data.NoteEntity
 import ir.shahi.callnotes.data.PersonEntity
 import ir.shahi.callnotes.data.Tags
 import ir.shahi.callnotes.settings.AppSettings
-import ir.shahi.callnotes.phone.TaskManager
 import ir.shahi.callnotes.widget.CallMindWidget
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -66,7 +65,8 @@ class NoteViewModel(
     var done by mutableStateOf(false); private set
 
     /** Set by «ذخیره و ارسال به Task Manager»: the sentence, sent by the screen once saved. */
-    var taskManagerSentence by mutableStateOf<String?>(null); private set
+    /** Note to send to Task Manager once saved («ذخیره و ارسال به Task Manager»). */
+    var taskManagerNoteId by mutableStateOf<Long?>(null); private set
 
     /** Other notes of the same call. */
     var callNotes by mutableStateOf<List<NoteEntity>>(emptyList()); private set
@@ -174,9 +174,7 @@ class NoteViewModel(
                     tags = selectedTags.toList(),
                     followUpDate = followUpDate,
                 )
-                if (sendToTaskManager) {
-                    repo.notes.followUp(id)?.let { taskManagerSentence = TaskManager.sentence(settings, it) }
-                }
+                if (sendToTaskManager) taskManagerNoteId = id
             }
             call?.let { container.notifier.cancelForCall(it.id) }
             CallMindWidget.refresh(container.appContext)

@@ -36,8 +36,7 @@ data class AppSettings(
     val reminderHour: Int = 9,
     val reminderMinute: Int = 0,
     val reminderTarget: ReminderTarget = ReminderTarget.BOTH,
-    val taskManagerUrl: String = "",
-    val followUpTemplate: String = DEFAULT_TEMPLATE,
+    val taskManagerUrl: String = DEFAULT_TASK_MANAGER_URL,
     val batteryHintDismissed: Boolean = false,
     /** «باید زنگ بزنم»: unanswered calls go on the list. */
     val callbackMissed: Boolean = true,
@@ -80,7 +79,7 @@ data class AppSettings(
 
     companion object {
         val DEFAULT_TAGS = listOf("فروش", "پشتیبانی", "شخصی", "پیگیری")
-        const val DEFAULT_TEMPLATE = "پیگیری تماس با {نام} ({شرکت}): {متن} — تا {تاریخ}"
+        const val DEFAULT_TASK_MANAGER_URL = "https://claude.ai/artifact/NTNbrowdncVUBGZkWhoWgu"
     }
 }
 
@@ -102,7 +101,6 @@ class SettingsRepository(private val context: Context) {
         val reminderMinute = intPreferencesKey("reminder_minute")
         val reminderTarget = stringPreferencesKey("reminder_target")
         val taskManagerUrl = stringPreferencesKey("task_manager_url")
-        val template = stringPreferencesKey("follow_up_template")
         val batteryHintDismissed = booleanPreferencesKey("battery_hint_dismissed")
         val callbackMissed = booleanPreferencesKey("callback_missed")
         val callbackWaiting = booleanPreferencesKey("callback_waiting")
@@ -135,8 +133,8 @@ class SettingsRepository(private val context: Context) {
             reminderMinute = p[K.reminderMinute] ?: d.reminderMinute,
             reminderTarget = p[K.reminderTarget]?.let { runCatching { ReminderTarget.valueOf(it) }.getOrNull() }
                 ?: d.reminderTarget,
-            taskManagerUrl = p[K.taskManagerUrl] ?: d.taskManagerUrl,
-            followUpTemplate = p[K.template] ?: d.followUpTemplate,
+            // Empty means «use the default address».
+            taskManagerUrl = p[K.taskManagerUrl]?.takeIf { it.isNotBlank() } ?: d.taskManagerUrl,
             batteryHintDismissed = p[K.batteryHintDismissed] ?: d.batteryHintDismissed,
             callbackMissed = p[K.callbackMissed] ?: d.callbackMissed,
             callbackWaiting = p[K.callbackWaiting] ?: d.callbackWaiting,
@@ -185,9 +183,6 @@ class SettingsRepository(private val context: Context) {
     }
     suspend fun setReminderTarget(v: ReminderTarget) = context.dataStore.edit { it[K.reminderTarget] = v.name }
     suspend fun setTaskManagerUrl(v: String) = context.dataStore.edit { it[K.taskManagerUrl] = v.trim() }
-    suspend fun setFollowUpTemplate(v: String) = context.dataStore.edit {
-        it[K.template] = v.ifBlank { AppSettings.DEFAULT_TEMPLATE }
-    }
     suspend fun setWeeklyReport(enabled: Boolean, day: Int, hour: Int, minute: Int) = context.dataStore.edit {
         it[K.weeklyEnabled] = enabled
         it[K.weeklyDay] = day.coerceIn(0, 6)
