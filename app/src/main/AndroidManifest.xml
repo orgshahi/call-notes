@@ -29,6 +29,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <queries>
+        <!-- «ارسال برای Claude» sends straight to the Claude app when it is installed. -->
+        <package android:name="com.anthropic.claude" />
         <!-- Lets the app check whether a speech recognizer exists (dictation button). -->
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />

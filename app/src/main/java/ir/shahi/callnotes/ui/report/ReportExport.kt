@@ -36,15 +36,40 @@ object ReportExport {
         start(context, Intent.createChooser(send, chooserTitle))
     }
 
-    /** «ارسال برای Claude»: the Markdown as text, which the Claude app takes as a new message. */
+    /**
+     * «ارسال برای Claude». With the Claude app installed, the report goes straight to it (no share
+     * menu, so it cannot land in Chrome's search by mistake). Without it, the Markdown is copied and
+     * claude.ai opens in the browser to paste it into a new chat.
+     */
     fun shareMarkdown(context: Context, markdown: String, fileName: String) {
-        if (markdown.length <= MAX_SHARE_CHARS) {
-            shareText(context, markdown, fileName.removeSuffix(".md"), "ارسال گزارش برای Claude")
-        } else {
-            // Very long reports go as a file; most apps refuse that much inline text.
-            shareFile(context, writeCache(context, fileName) { it.write(markdown.toByteArray()) }, "text/markdown", "ارسال گزارش برای Claude")
+        val claudeApp = runCatching { context.packageManager.getPackageInfo(CLAUDE_PACKAGE, 0) }.isSuccess
+        if (claudeApp) {
+            val send = if (markdown.length <= MAX_SHARE_CHARS) {
+                Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, fileName.removeSuffix(".md"))
+                    .putExtra(Intent.EXTRA_TEXT, markdown)
+            } else {
+                // Very long reports go as a file.
+                val file = writeCache(context, fileName) { it.write(markdown.toByteArray()) }
+                Intent(Intent.ACTION_SEND).setType("text/markdown")
+                    .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(context, "${context.packageName}.files", file))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (runCatching { context.startActivity(send.setPackage(CLAUDE_PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
         }
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("گزارش", markdown))
+        val opened = runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CLAUDE_WEB)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        Toast.makeText(
+            context,
+            if (opened) "گزارش کپی شد؛ در گفتگوی تازهٔ Claude بچسبانید" else "گزارش کپی شد",
+            Toast.LENGTH_LONG,
+        ).show()
     }
+
+    private const val CLAUDE_PACKAGE = "com.anthropic.claude"
+    private const val CLAUDE_WEB = "https://claude.ai/new"
 
     fun sharePdf(context: Context, text: String, fileName: String) {
         val file = writeCache(context, fileName) { writePdf(context, text, it) }
